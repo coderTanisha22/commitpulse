@@ -2995,3 +2995,60 @@ describe('isLeapYear and daysInYear utility', () => {
     expect(daysInYear(2023)).toBe(365);
   });
 });
+
+describe('calculateStreak — grace clamping (Issue #6739)', () => {
+  // A fixture whose current-streak result depends on the grace window:
+  // today (Jan 14) = 0, yesterday = 0, and the last active day (Jan 12) is two
+  // days back. So grace 0 yields a streak of 0, while grace >= 2 yields 1 —
+  // which lets us prove out-of-range values are clamped to the right endpoint.
+  const buildGapCalendar = () =>
+    buildCalendar([
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0, // week 1
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0, // week 2 — last active day is Jan 12, two days before "today"
+    ]);
+
+  // Pin "today" to the calendar's final day so the fixture is deterministic.
+  const NOW = new Date('2024-01-14T12:00:00Z');
+
+  it('clamps a grace value above 7 down to 7', () => {
+    const calendar = buildGapCalendar();
+    const clamped = calculateStreak(calendar, 'UTC', NOW, 999);
+    const atMax = calculateStreak(calendar, 'UTC', NOW, 7);
+    expect(clamped.currentStreak).toBe(atMax.currentStreak);
+    expect(clamped.currentStreak).toBe(1);
+  });
+
+  it('clamps a negative grace value up to 0', () => {
+    const calendar = buildGapCalendar();
+    const clamped = calculateStreak(calendar, 'UTC', NOW, -5);
+    const atMin = calculateStreak(calendar, 'UTC', NOW, 0);
+    expect(clamped.currentStreak).toBe(atMin.currentStreak);
+    expect(clamped.currentStreak).toBe(0);
+  });
+
+  it('falls back to the default grace of 1 when given NaN', () => {
+    const calendar = buildGapCalendar();
+    const clamped = calculateStreak(calendar, 'UTC', NOW, NaN);
+    const atDefault = calculateStreak(calendar, 'UTC', NOW, 1);
+    expect(clamped.currentStreak).toBe(atDefault.currentStreak);
+  });
+
+  it('falls back to the default grace of 1 for a non-integer value', () => {
+    const calendar = buildGapCalendar();
+    const clamped = calculateStreak(calendar, 'UTC', NOW, 3.5);
+    const atDefault = calculateStreak(calendar, 'UTC', NOW, 1);
+    expect(clamped.currentStreak).toBe(atDefault.currentStreak);
+  });
+});

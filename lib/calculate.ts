@@ -163,6 +163,11 @@ export function calculateStreak(
 ): StreakStats {
   const localTodayStr = getLocalTodayStr(now, timezone);
 
+  // Clamp grace to its documented [0, 7] range so out-of-range, negative, or
+  // non-integer inputs (e.g. 999, -5, NaN, 3.5) can't distort the streak window.
+  // Mirrors the URL-layer validation so calculateStreak stays safe when called directly.
+  const safeGrace = Number.isInteger(grace) ? Math.min(7, Math.max(0, grace)) : 1;
+
   if (!calendar) {
     return {
       currentStreak: 0,
@@ -222,7 +227,7 @@ export function calculateStreak(
 
       // Issue #6171:
       // only reject when today is missing AND gap > grace
-      if (gapDays > Math.max(1, grace)) {
+      if (gapDays > Math.max(1, safeGrace)) {
         todayIndex = -1;
       } else {
         todayIndex = lastIndex;
@@ -253,12 +258,12 @@ export function calculateStreak(
 
   // If we are looking at the actual today, and it has no commits,
   const evaluationIndex =
-    isActualToday && !todayHasCommits && consecutiveZeroDays < Math.max(1, grace)
+    isActualToday && !todayHasCommits && consecutiveZeroDays < Math.max(1, safeGrace)
       ? todayIndex - 1
       : todayIndex;
 
   let isStreakAlive = false;
-  for (let i = 0; i <= grace; i++) {
+  for (let i = 0; i <= safeGrace; i++) {
     const checkIndex = evaluationIndex - i;
     if (checkIndex >= 0 && uniqueDays[checkIndex] && uniqueDays[checkIndex].contributionCount > 0) {
       isStreakAlive = true;
@@ -269,7 +274,7 @@ export function calculateStreak(
   if (isStreakAlive) {
     let i = evaluationIndex;
     while (
-      i >= evaluationIndex - grace &&
+      i >= evaluationIndex - safeGrace &&
       i >= 0 &&
       uniqueDays[i] &&
       uniqueDays[i].contributionCount === 0
